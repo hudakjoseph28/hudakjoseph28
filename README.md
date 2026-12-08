@@ -1,7 +1,11 @@
 <div align="center">
 
-<!-- Hero - Large, dominant header -->
-<img src="https://readme-typing-svg.demolab.com?font=Inter&weight=700&size=90&duration=2000&pause=1000&color=FFFFFF&center=true&vCenter=true&repeat=false&width=1200&height=600&lines=Joseph+Hudak" alt="Joseph Hudak" />
+<!-- Hero - Large, dominant header. Dark text on light mode, light text on dark mode. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://readme-typing-svg.demolab.com?font=Inter&weight=700&size=90&duration=2000&pause=1000&color=FFFFFF&center=true&vCenter=true&repeat=false&width=1200&height=600&lines=Joseph+Hudak">
+  <source media="(prefers-color-scheme: light)" srcset="https://readme-typing-svg.demolab.com?font=Inter&weight=700&size=90&duration=2000&pause=1000&color=111111&center=true&vCenter=true&repeat=false&width=1200&height=600&lines=Joseph+Hudak">
+  <img alt="Joseph Hudak" src="https://readme-typing-svg.demolab.com?font=Inter&weight=700&size=90&duration=2000&pause=1000&color=111111&center=true&vCenter=true&repeat=false&width=1200&height=600&lines=Joseph+Hudak" />
+</picture>
 
 <br/>
 
@@ -14,7 +18,11 @@ On-chain applications · Full-stack web · Mobile · Fintech
 <br/>
 
 <!-- Tech Stack - Clean icon row -->
-<img src="https://skillicons.dev/icons?i=ts,js,react,nodejs,rust,python,solana&theme=dark" alt="Tech Stack" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://skillicons.dev/icons?i=ts,js,react,nodejs,rust,python,solana&theme=dark">
+  <source media="(prefers-color-scheme: light)" srcset="https://skillicons.dev/icons?i=ts,js,react,nodejs,rust,python,solana&theme=light">
+  <img alt="Tech Stack" src="https://skillicons.dev/icons?i=ts,js,react,nodejs,rust,python,solana&theme=light" />
+</picture>
 
 <br/>
 <br/>
