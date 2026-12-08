@@ -7,11 +7,10 @@
 <br>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://skillicons.dev/icons?i=ts,js,react,nodejs,rust,python&theme=dark">
-  <source media="(prefers-color-scheme: light)" srcset="https://skillicons.dev/icons?i=ts,js,react,nodejs,rust,python&theme=light">
-  <img height="48" alt="TypeScript, JavaScript, React, Node.js, Rust, Python" src="https://skillicons.dev/icons?i=ts,js,react,nodejs,rust,python&theme=dark">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/icons-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="assets/icons-light.png">
+  <img src="assets/icons-dark.png" width="378" height="48" alt="TypeScript, JavaScript, React, Node.js, Rust, Python, Solana">
 </picture>
-<img src="assets/solana.svg" width="56" height="48" alt="Solana">
 
 <br>
 

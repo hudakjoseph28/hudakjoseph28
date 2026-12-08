@@ -24,8 +24,9 @@ BG = (12, 16, 28)
 INK = (245, 246, 248)
 MINT = (54, 232, 168)
 DOT = (76, 88, 108)
-FONT_PATH = "/System/Library/Fonts/Supplemental/Hoefler Text.ttc"
-FONT_INDEX = 0
+FONT_PATH = "/System/Library/Fonts/HelveticaNeue.ttc"
+FONT_INDEX = 10  # Medium
+MARK_INDEX = 1  # Bold
 
 NAME = "Joseph Hudak"
 TITLES = (
@@ -226,15 +227,23 @@ def title_alphas(t):
     return out
 
 
-def text_layer(text, size):
+def text_layer(text, size, font_index=FONT_INDEX, tracking=0, fill=INK):
     canvas = Image.new("RGBA", (W * SCALE, H * SCALE), (0, 0, 0, 0))
     draw = ImageDraw.Draw(canvas)
-    font = ImageFont.truetype(FONT_PATH, size * SCALE, index=FONT_INDEX)
-    bbox = draw.textbbox((0, 0), text, font=font)
-    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-    x = (W * SCALE - tw) / 2 - bbox[0]
-    y = (H * SCALE - th) / 2 - bbox[1]
-    draw.text((x, y), text, font=font, fill=INK + (255,))
+    font = ImageFont.truetype(FONT_PATH, int(size * SCALE), index=font_index)
+    gap = tracking * SCALE
+    widths = []
+    for ch in text:
+        box = draw.textbbox((0, 0), ch, font=font)
+        widths.append((ch, box[2] - box[0], box))
+    full = draw.textbbox((0, 0), text, font=font)
+    tw = sum(w for _, w, _ in widths) + gap * max(0, len(text) - 1)
+    th = full[3] - full[1]
+    x = (W * SCALE - tw) / 2
+    y = (H * SCALE - th) / 2 - full[1]
+    for ch, w, box in widths:
+        draw.text((x - box[0], y), ch, font=font, fill=fill + (255,))
+        x += w + gap
     return canvas.resize((W, H), Image.Resampling.LANCZOS), tw / SCALE
 
 
@@ -350,8 +359,7 @@ def prepare():
         print(f"title {text!r} {width:.0f}px at {TITLE_SIZE}px")
     print(f"name width {name_w:.0f}px at {NAME_SIZE}px")
     print(f"duration {MARKS['end']:.2f}s")
-    full_logo = stroke_layer(1.0)
-    # stroke_layer(1) still runs smooth(span) which at progress 1 is 1. Good.
+    full_logo, _mark_w = text_layer("JH", 250, font_index=MARK_INDEX, tracking=18)
     grid = grid_layer()
     return {
         "name": name,
@@ -361,25 +369,12 @@ def prepare():
     }
 
 
-def logo_at(progress, cache):
-    if progress >= 0.999:
-        return cache["logo"]
-    if progress <= 0.001:
-        return None
-    return stroke_layer(progress)
-
-
 def frame_at(t, cache, logo_cache):
     layers = [(cache["grid"], grid_alpha(t))]
     progress = draw_progress(t)
-    alpha = logo_alpha(t)
-    if alpha > 0 and progress > 0:
-        key = round(progress, 3)
-        if key not in logo_cache:
-            logo_cache[key] = logo_at(progress, cache)
-        logo = logo_cache[key]
-        if logo is not None:
-            layers.append((logo, alpha))
+    alpha = logo_alpha(t) * (1.0 if progress >= 1 else progress)
+    if alpha > 0:
+        layers.append((cache["logo"], alpha))
     layers.append((cache["name"], name_alpha(t)))
     for layer, alpha in zip(cache["titles"], title_alphas(t)):
         layers.append((layer, alpha))
