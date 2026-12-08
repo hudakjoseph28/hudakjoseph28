@@ -11,7 +11,6 @@ the line resolves back out into type. Run from the repo:
 
 import argparse
 import math
-import random
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -24,8 +23,7 @@ SCALE = 3
 BG = (12, 16, 28)
 INK = (245, 246, 248)
 MINT = (54, 232, 168)
-NODE = (156, 146, 206)
-LINK = (128, 116, 176)
+DOT = (76, 88, 108)
 FONT_PATH = "/System/Library/Fonts/Supplemental/Hoefler Text.ttc"
 FONT_INDEX = 0
 
@@ -40,13 +38,16 @@ TITLE_MAX_W = 820
 STROKE = 23
 
 # Timeline, seconds. The loop joins on the full name.
-NAME_HOLD = 1.70
+NAME_HOLD = 1.85
+NAME_FADE = 0.50
 DRAW = 1.55
-LOGO_HOLD = 1.65
-SWAP = 0.62
-TITLE_HOLD = 1.32
-LAST_HOLD = 1.42
-RISE = 84
+LOGO_HOLD = 1.70
+FADE = 0.42
+GAP = 0.12
+SWAP = 0.40
+TITLE_GAP = 0.16
+TITLE_HOLD = 1.45
+LAST_HOLD = 1.55
 
 
 def clamp01(x):
@@ -147,19 +148,19 @@ REVEAL = (
 
 
 def clock():
-    """Absolute phase boundaries.
-
-    Words hand off by crossing: the line that's leaving drifts up and
-    fades while the next line rises into the same center. The monogram
-    starts drawing while the name is still on its way out.
-    """
-    marks = {"name_hold_end": NAME_HOLD}
-    marks["name_gone"] = marks["name_hold_end"] + 0.55
-    marks["draw_start"] = marks["name_gone"] + 0.08
-    marks["draw_end"] = marks["draw_start"] + DRAW
-    marks["logo_hold_end"] = marks["draw_end"] + LOGO_HOLD
-    marks["logo_fade_end"] = marks["logo_hold_end"] + 0.48
-    t = marks["logo_fade_end"] + 0.06
+    """Absolute phase boundaries."""
+    t = 0.0
+    marks = {"name_hold_end": t + NAME_HOLD}
+    t = marks["name_hold_end"]
+    marks["name_gone"] = t + NAME_FADE
+    t = marks["name_gone"]
+    marks["draw_end"] = t + DRAW
+    t = marks["draw_end"]
+    marks["logo_hold_end"] = t + LOGO_HOLD
+    t = marks["logo_hold_end"] + FADE + GAP
+    marks["logo_fade_end"] = marks["logo_hold_end"] + FADE
+    # Each title fades in on an empty frame, holds, then fades out
+    # before the next one starts. Words never sit on top of each other.
     title_times = []
     for i, _ in enumerate(TITLES):
         fade_in_start = t
@@ -168,9 +169,11 @@ def clock():
         fade_out_start = fade_in_end + hold_for
         fade_out_end = fade_out_start + SWAP
         title_times.append((fade_in_start, fade_in_end, fade_out_start, fade_out_end))
-        t = fade_out_start
+        t = fade_out_end
+        if i < len(TITLES) - 1:
+            t += TITLE_GAP
     marks["titles"] = title_times
-    marks["name_in"] = title_times[-1][2]
+    marks["name_in"] = title_times[-1][3] + TITLE_GAP
     marks["name_back"] = marks["name_in"] + SWAP
     marks["end"] = marks["name_back"]
     return marks
@@ -179,55 +182,48 @@ def clock():
 MARKS = clock()
 
 
-def arrive(p):
-    """Rise into center. The line is readable before it finishes settling."""
-    p = clamp01(p)
-    return smooth(span(p, 0.0, 0.72)), RISE * (1.0 - smooth(p))
-
-
-def leave(p):
-    """Drift up and out. It stays readable while it starts to move."""
-    p = clamp01(p)
-    return 1.0 - smooth(span(p, 0.28, 1.0)), -RISE * smooth(p)
-
-
-def name_pose(t):
-    """Alpha and vertical offset. Positive offset is below center."""
+def name_alpha(t):
     if t <= MARKS["name_hold_end"]:
-        return 1.0, 0.0
+        return 1.0
     if t < MARKS["name_gone"]:
-        return leave(span(t, MARKS["name_hold_end"], MARKS["name_gone"]))
+        return 1.0 - smooth(span(t, MARKS["name_hold_end"], MARKS["name_gone"]))
     if t < MARKS["name_in"]:
-        return 0.0, RISE
+        return 0.0
     if t < MARKS["name_back"]:
-        return arrive(span(t, MARKS["name_in"], MARKS["name_back"]))
-    return 1.0, 0.0
+        return smooth(span(t, MARKS["name_in"], MARKS["name_back"]))
+    return 1.0
 
 
 def draw_progress(t):
-    return smooth(span(t, MARKS["draw_start"], MARKS["draw_end"]))
+    return smooth(span(t, MARKS["name_gone"] - 0.08, MARKS["draw_end"]))
 
 
 def logo_alpha(t):
-    if t < MARKS["draw_start"]:
+    if t < MARKS["name_gone"] - 0.08:
         return 0.0
     if t <= MARKS["logo_hold_end"]:
         return 1.0
     return 1.0 - smooth(span(t, MARKS["logo_hold_end"], MARKS["logo_fade_end"]))
 
 
-def title_poses(t):
-    poses = []
+def grid_alpha(t):
+    appear = smooth(span(t, MARKS["name_gone"] + 0.35, MARKS["draw_end"]))
+    return appear * logo_alpha(t)
+
+
+def title_alphas(t):
+    out = []
     for fade_in_start, fade_in_end, fade_out_start, fade_out_end in MARKS["titles"]:
         if t < fade_in_start or t >= fade_out_end:
-            poses.append((0.0, RISE))
+            alpha = 0.0
         elif t < fade_in_end:
-            poses.append(arrive(span(t, fade_in_start, fade_in_end)))
+            alpha = smooth(span(t, fade_in_start, fade_in_end))
         elif t < fade_out_start:
-            poses.append((1.0, 0.0))
+            alpha = 1.0
         else:
-            poses.append(leave(span(t, fade_out_start, fade_out_end)))
-    return poses
+            alpha = 1.0 - smooth(span(t, fade_out_start, fade_out_end))
+        out.append(alpha)
+    return out
 
 
 def text_layer(text, size):
@@ -300,59 +296,35 @@ def stroke_layer(progress):
     return canvas.resize((W, H), Image.Resampling.LANCZOS)
 
 
-def field_layer():
-    """A quiet constellation. Same field behind the name, the mark, and the lines."""
-    rng = random.Random(11)
+def grid_layer():
     canvas = Image.new("RGBA", (W * SCALE, H * SCALE), (0, 0, 0, 0))
     draw = ImageDraw.Draw(canvas)
-    nodes = []
-    for _ in range(86):
-        x = rng.uniform(36, W - 36)
-        y = rng.uniform(28, H - 28)
-        edge = min(x, y, W - x, H - y)
-        fade = clamp01(edge / 70)
-        if fade < 0.15:
-            continue
-        radius = rng.choice((1.15, 1.35, 1.55, 1.9, 2.35))
-        nodes.append((x, y, radius, fade))
-
-    link_width = max(1, SCALE // 2)
-    for i, (x, y, _radius, fade) in enumerate(nodes):
-        near = []
-        for j in range(i + 1, len(nodes)):
-            x2, y2, _r2, fade2 = nodes[j]
-            dist = math.hypot(x - x2, y - y2)
-            if dist < 92:
-                near.append((dist, j, fade2))
-        near.sort()
-        for dist, j, fade2 in near[:1]:
-            x2, y2, _r2, _f2 = nodes[j]
-            strength = (1 - dist / 92) * min(fade, fade2)
-            alpha = int(78 * strength)
-            if alpha < 18:
-                continue
-            draw.line(
-                [(x * SCALE, y * SCALE), (x2 * SCALE, y2 * SCALE)],
-                fill=LINK + (alpha,),
-                width=link_width,
-            )
-
-    for x, y, radius, fade in nodes:
-        sx, sy, sr = x * SCALE, y * SCALE, radius * SCALE
-        halo = int(48 * fade)
-        core = int(188 * fade)
-        draw.ellipse((sx - sr * 2.5, sy - sr * 2.5, sx + sr * 2.5, sy + sr * 2.5), fill=NODE + (halo,))
-        draw.ellipse((sx - sr, sy - sr, sx + sr, sy + sr), fill=NODE + (core,))
+    spacing = 26 * SCALE
+    radius = 1.55 * SCALE
+    color = DOT + (255,)
+    margin = 18 * SCALE
+    y = margin
+    row = 0
+    while y < H * SCALE - margin:
+        x = margin + (spacing / 2 if row % 2 else 0)
+        while x < W * SCALE - margin:
+            # Soften the corners so the field doesn't feel like a texture tile.
+            nx = x / (W * SCALE)
+            ny = y / (H * SCALE)
+            edge = min(nx, ny, 1 - nx, 1 - ny)
+            fade = clamp01(edge / 0.12)
+            if fade > 0.04:
+                c = DOT + (int(255 * fade),)
+                draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=c)
+            x += spacing
+        y += spacing
+        row += 1
     return canvas.resize((W, H), Image.Resampling.LANCZOS)
 
 
-def blit(base, layer, alpha, dy=0):
+def blit(base, layer, alpha):
     if alpha <= 0.004:
         return base
-    if dy:
-        shifted = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        shifted.paste(layer, (0, int(round(dy))))
-        layer = shifted
     if alpha >= 0.996:
         return Image.alpha_composite(base, layer)
     r, g, b, a = layer.split()
@@ -362,8 +334,8 @@ def blit(base, layer, alpha, dy=0):
 
 def compose(layers):
     base = Image.new("RGBA", (W, H), BG + (255,))
-    for layer, alpha, dy in layers:
-        base = blit(base, layer, alpha, dy)
+    for layer, alpha in layers:
+        base = blit(base, layer, alpha)
     return base.convert("RGB")
 
 
@@ -379,11 +351,13 @@ def prepare():
     print(f"name width {name_w:.0f}px at {NAME_SIZE}px")
     print(f"duration {MARKS['end']:.2f}s")
     full_logo = stroke_layer(1.0)
+    # stroke_layer(1) still runs smooth(span) which at progress 1 is 1. Good.
+    grid = grid_layer()
     return {
         "name": name,
         "titles": titles,
         "logo": full_logo,
-        "field": field_layer(),
+        "grid": grid,
     }
 
 
@@ -396,7 +370,7 @@ def logo_at(progress, cache):
 
 
 def frame_at(t, cache, logo_cache):
-    layers = [(cache["field"], 1.0, 0)]
+    layers = [(cache["grid"], grid_alpha(t))]
     progress = draw_progress(t)
     alpha = logo_alpha(t)
     if alpha > 0 and progress > 0:
@@ -405,11 +379,10 @@ def frame_at(t, cache, logo_cache):
             logo_cache[key] = logo_at(progress, cache)
         logo = logo_cache[key]
         if logo is not None:
-            layers.append((logo, alpha, 0))
-    name_alpha, name_dy = name_pose(t)
-    layers.append((cache["name"], name_alpha, name_dy))
-    for layer, (title_alpha, title_dy) in zip(cache["titles"], title_poses(t)):
-        layers.append((layer, title_alpha, title_dy))
+            layers.append((logo, alpha))
+    layers.append((cache["name"], name_alpha(t)))
+    for layer, alpha in zip(cache["titles"], title_alphas(t)):
+        layers.append((layer, alpha))
     return compose(layers)
 
 
@@ -430,10 +403,8 @@ def sample_frames(cache):
     hold(0.0, int(NAME_HOLD * 1000))
     motion(MARKS["name_hold_end"], MARKS["draw_end"])
     hold(MARKS["draw_end"], int(LOGO_HOLD * 1000))
-    # Logo out, through every title, and back to the name at full opacity
-    # so the loop lands on the same frame the hold started from.
+    # Logo out, through every title, back to the name.
     motion(MARKS["logo_hold_end"], MARKS["end"])
-    frames.append((frame_at(MARKS["end"], cache, logo_cache), 40))
     return frames
 
 
@@ -447,8 +418,8 @@ def palette_image():
             colors.append(tuple(int(a[k] * (1 - t) + b[k] * t + 0.5) for k in range(3)))
 
     ramp(BG, INK, 56)
-    ramp(BG, MINT, 48)
-    ramp(BG, NODE, 32)
+    ramp(BG, MINT, 56)
+    ramp(BG, DOT, 24)
     uniq = []
     seen = set()
     for color in colors:
@@ -490,15 +461,16 @@ def write_stills(cache):
     logo_cache = {1.0: cache["logo"]}
     shots = {
         "01_name": 0.4,
-        "02_name_to_logo": MARKS["name_hold_end"] + 0.36,
-        "03_draw_mid": MARKS["draw_start"] + DRAW * 0.55,
-        "04_logo": MARKS["draw_end"] + 0.25,
-        "05_logo_to_title": MARKS["logo_hold_end"] + 0.34,
-        "06_software": MARKS["titles"][0][1] + 0.2,
-        "07_handoff": MARKS["titles"][0][2] + SWAP * 0.5,
-        "08_onchain": MARKS["titles"][1][1] + 0.2,
-        "09_stack": MARKS["titles"][2][1] + 0.2,
-        "10_back_to_name": MARKS["name_in"] + SWAP * 0.45,
+        "02_name_fading": MARKS["name_hold_end"] + NAME_FADE * 0.45,
+        "03_draw_early": MARKS["name_gone"] + DRAW * 0.22,
+        "04_draw_mid": MARKS["name_gone"] + DRAW * 0.55,
+        "05_logo": MARKS["draw_end"] + 0.2,
+        "06_logo_fading": MARKS["logo_hold_end"] + FADE * 0.55,
+        "07_software": MARKS["titles"][0][1] + 0.25,
+        "08_onchain": MARKS["titles"][1][1] + 0.25,
+        "09_stack": MARKS["titles"][2][1] + 0.25,
+        "10_between": MARKS["titles"][0][3] + TITLE_GAP * 0.5,
+        "11_back_to_name": MARKS["name_in"] + SWAP * 0.55,
     }
     for name, t in shots.items():
         im = frame_at(t, cache, logo_cache)
@@ -507,30 +479,10 @@ def write_stills(cache):
     print(dest)
 
 
-def write_linkedin():
-    """Wordmark in the same serif as the banner. No shield badge."""
-    font = ImageFont.truetype(FONT_PATH, 86, index=FONT_INDEX)
-    text = "LinkedIn"
-    probe = ImageDraw.Draw(Image.new("RGB", (8, 8)))
-    bbox = probe.textbbox((0, 0), text, font=font)
-    pad = 6
-    width = bbox[2] - bbox[0] + pad * 2
-    height = bbox[3] - bbox[1] + pad * 2
-    for fill, filename in (
-        ((12, 16, 28, 255), "linkedin-light.png"),
-        ((245, 246, 248, 255), "linkedin-dark.png"),
-    ):
-        image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-        draw = ImageDraw.Draw(image)
-        draw.text((pad - bbox[0], pad - bbox[1]), text, font=font, fill=fill)
-        image.save(ROOT / filename)
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--stills", action="store_true")
     args = parser.parse_args()
-    write_linkedin()
     cache = prepare()
     if args.stills:
         write_stills(cache)
